@@ -76,14 +76,16 @@ install_tool() {
   xattr -d com.apple.quarantine "$TOOLS_DIR/$tool" 2>/dev/null || true
 }
 
-for tool in yt-dlp ffmpeg ffprobe deno; do
+# yt-dlp: always use our own copy and keep it current. YouTube changes often
+# and an old yt-dlp installed some other way (pip, Homebrew…) may be broken.
+[[ -x "$TOOLS_DIR/yt-dlp" ]] || install_tool yt-dlp
+echo "→ Checking for yt-dlp updates…"
+"$TOOLS_DIR/yt-dlp" --update >/dev/null 2>&1 || true
+
+# ffmpeg, ffprobe, deno: an existing install is fine
+for tool in ffmpeg ffprobe deno; do
   command -v "$tool" >/dev/null 2>&1 || install_tool "$tool"
 done
-
-# keep our own yt-dlp copy current: YouTube changes often and old versions break
-if [[ "$(command -v yt-dlp)" == "$TOOLS_DIR/yt-dlp" ]]; then
-  yt-dlp --update >/dev/null 2>&1 || true
-fi
 
 COOKIE_ARGS=""
 [[ -n "$BROWSER" ]] && COOKIE_ARGS="$BROWSER"
@@ -93,9 +95,30 @@ COOKIE_ARGS=""
 # position/title of every video (to name failed tracks in the report).
 echo "→ Reading playlist info…"
 TRACKLIST=$(mktemp)
-trap 'rm -f "$TRACKLIST"' EXIT
+INFO_ERR=$(mktemp)
+trap 'rm -f "$TRACKLIST" "$INFO_ERR"' EXIT
 yt-dlp --flat-playlist --skip-download ${COOKIE_ARGS:+--cookies-from-browser "$COOKIE_ARGS"} \
-  --print "%(playlist_title)s	%(playlist_index)s	%(id)s	%(title)s" "$URL" 2>/dev/null > "$TRACKLIST" || true
+  --print "%(playlist_title)s	%(playlist_index)s	%(id)s	%(title)s" "$URL" 2>"$INFO_ERR" > "$TRACKLIST" || true
+
+if [[ ! -s "$TRACKLIST" ]]; then
+  echo
+  echo "✗ Could not open this playlist:"
+  echo "    $URL"
+  grep '^ERROR:' "$INFO_ERR" | tail -n 1 | sed 's/^/    /'
+  echo
+  LIST_ID=$(printf '%s' "$URL" | sed -n 's/.*[?&]list=\([A-Za-z0-9_-]*\).*/\1/p')
+  if [[ -n "$LIST_ID" && ${#LIST_ID} -lt 18 ]]; then
+    echo "  The playlist code in this link (list=$LIST_ID) looks cut off: playlist"
+    echo "  codes are usually 34 characters long. Copy the full link again."
+    echo "  Also check that:"
+  else
+    echo "  Check that:"
+    echo "   • the link is complete (copy it again from the browser's address bar"
+    echo "     or YouTube's Share → Copy link)"
+  fi
+  echo "   • the playlist is Public or Unlisted (Private playlists can't be read)"
+  exit 1
+fi
 
 # --- output folder ----------------------------------------------------------
 if [[ -z "$OUT_DIR" ]]; then
