@@ -6,6 +6,7 @@
 #   ./yt2cd.sh "https://www.youtube.com/playlist?list=XXXXXXXX"
 #   ./yt2cd.sh -n 15 "https://..."        # only the first 15 tracks
 #   ./yt2cd.sh -o ~/Downloads/MyCD "https://www.youtube.com/playlist?list=XXXXXXXX"
+#   ./yt2cd.sh -c safari "https://..."    # use your browser's YouTube login (age-restricted videos)
 #
 # Works on a fresh Mac: if yt-dlp / ffmpeg / deno are not installed, standalone
 # copies are downloaded once into ~/Library/Application Support/yt2cd/bin
@@ -16,16 +17,18 @@ set -euo pipefail
 CD_MAX_SECONDS=$((80 * 60))   # a standard audio CD holds 80 minutes
 OUT_DIR=""
 MAX_TRACKS=""
+BROWSER=""
 
 usage() {
-  echo "Usage: $0 [-o output_folder] [-n max_tracks] <youtube_playlist_url>" >&2
+  echo "Usage: $0 [-o output_folder] [-n max_tracks] [-c safari|chrome|firefox|edge|brave] <youtube_playlist_url>" >&2
   exit 1
 }
 
-while getopts ":o:n:h" opt; do
+while getopts ":o:n:c:h" opt; do
   case "$opt" in
     o) OUT_DIR="$OPTARG" ;;
     n) MAX_TRACKS="$OPTARG" ;;
+    c) BROWSER="$OPTARG" ;;
     *) usage ;;
   esac
 done
@@ -82,10 +85,21 @@ if [[ "$(command -v yt-dlp)" == "$TOOLS_DIR/yt-dlp" ]]; then
   yt-dlp --update >/dev/null 2>&1 || true
 fi
 
+COOKIE_ARGS=""
+[[ -n "$BROWSER" ]] && COOKIE_ARGS="$BROWSER"
+
+# --- playlist info ----------------------------------------------------------
+# One quick pass over the playlist: its title (for the folder name) and the
+# position/title of every video (to name failed tracks in the report).
+echo "→ Reading playlist info…"
+TRACKLIST=$(mktemp)
+trap 'rm -f "$TRACKLIST"' EXIT
+yt-dlp --flat-playlist --skip-download ${COOKIE_ARGS:+--cookies-from-browser "$COOKIE_ARGS"} \
+  --print "%(playlist_title)s	%(playlist_index)s	%(id)s	%(title)s" "$URL" 2>/dev/null > "$TRACKLIST" || true
+
 # --- output folder ----------------------------------------------------------
 if [[ -z "$OUT_DIR" ]]; then
-  echo "→ Reading playlist info…"
-  TITLE=$(yt-dlp --flat-playlist --skip-download --print "%(playlist_title)s" "$URL" 2>/dev/null | head -n 1 || true)
+  TITLE=$(head -n 1 "$TRACKLIST" | cut -f1)
   [[ -z "$TITLE" || "$TITLE" == "NA" ]] && TITLE="YouTube Playlist $(date +%Y-%m-%d)"
   # keep the folder name filesystem-friendly
   SAFE_TITLE=$(printf '%s' "$TITLE" | tr '/:\\' '---' | sed 's/[[:space:]]*$//')
@@ -100,8 +114,12 @@ echo "→ Saving MP3s to: $OUT_DIR"
 ITEMS=""
 [[ -n "$MAX_TRACKS" ]] && ITEMS="1-$MAX_TRACKS"
 
-yt-dlp \
+LOG="$OUT_DIR/.errors.log"
+# stderr (warnings/errors) is shown live and also saved to $LOG for the report
+set +e
+{ yt-dlp \
   --yes-playlist \
+  ${COOKIE_ARGS:+--cookies-from-browser "$COOKIE_ARGS"} \
   ${ITEMS:+--playlist-items "$ITEMS"} \
   --ignore-errors \
   --no-overwrites \
@@ -115,7 +133,35 @@ yt-dlp \
   --parse-metadata "playlist_title:%(album)s" \
   --download-archive "$OUT_DIR/.downloaded.txt" \
   --output "$OUT_DIR/%(playlist_index|0)02d - %(title)s.%(ext)s" \
-  "$URL" || echo "⚠ Some tracks could not be downloaded (private, deleted or region-blocked videos are skipped)."
+  "$URL" 2>&1 1>&3 | tee "$LOG" >&2; } 3>&1
+set -e
+
+# --- failed tracks report ---------------------------------------------------
+# yt-dlp error lines look like: "ERROR: [youtube] VIDEO_ID: reason"
+FAILED="$OUT_DIR/failed-tracks.txt"
+grep '^ERROR:' "$LOG" 2>/dev/null | awk -F'\t' -v tl="$TRACKLIST" '
+  BEGIN { while ((getline line < tl) > 0) { split(line, f, "\t"); pos[f[3]] = f[2]; name[f[3]] = f[4] } }
+  {
+    msg = $0; sub(/^ERROR: /, "", msg); id = ""
+    if (match(msg, /^\[[a-z:]+\] [A-Za-z0-9_-]+: /)) {
+      head = substr(msg, 1, RLENGTH); msg = substr(msg, RLENGTH + 1)
+      sub(/^\[[a-z:]+\] /, "", head); sub(/: $/, "", head); id = head
+    }
+    m = tolower(msg)
+    if      (m ~ /private/)                                   why = "private video"
+    else if (m ~ /confirm your age|age.restrict|inappropriate/) why = "age-restricted: re-run with -c safari (or chrome) while logged in to YouTube"
+    else if (m ~ /not a bot|sign in to confirm/)              why = "YouTube asked to sign in: re-run later, or with -c safari (or chrome)"
+    else if (m ~ /country|geo|region/)                        why = "blocked in your country"
+    else if (m ~ /members|join this channel/)                 why = "channel members only"
+    else if (m ~ /premiere|live event|will begin/)            why = "not released yet (premiere/live)"
+    else if (m ~ /copyright|terminated|removed|deleted|unavailable|does not exist/) why = "deleted or no longer available"
+    else if (m ~ /http error|timed out|connection|ssl|reset/)   why = "network/temporary error: just re-run the script"
+    else                                                      why = msg
+    if (id != "" && id in pos) label = sprintf("#%s %s", pos[id], name[id])
+    else if (id != "")        label = "https://youtu.be/" id
+    else                      label = "(general)"
+    if (!seen[label]++) printf "  %s\n      → %s\n", label, why
+  }' > "$FAILED" || true
 
 # --- summary ----------------------------------------------------------------
 total=0
@@ -128,8 +174,20 @@ for f in "$OUT_DIR"/*.mp3; do
 done
 
 printf '\n✓ %d tracks, total length %d:%02d min\n' "$count" $((total / 60)) $((total % 60))
+if [[ -s "$FAILED" ]]; then
+  printf "\n⚠ %d track(s) could not be downloaded:\n" "$(grep -c "^  [^ ]" "$FAILED")"
+  cat "$FAILED"
+  echo "  (This list is saved in failed-tracks.txt. Re-running only retries the missing tracks.)"
+else
+  rm -f "$FAILED"
+fi
 if (( total > CD_MAX_SECONDS )); then
   echo "⚠ That is longer than 80 minutes: it will not fit on one audio CD. Remove some tracks first."
 fi
 echo "  Folder: $OUT_DIR"
 open "$OUT_DIR" 2>/dev/null || true
+
+# exit code 3 = some tracks need a YouTube login (the launcher offers a retry)
+if [[ -s "$FAILED" ]] && grep -q 'with -c' "$FAILED" && [[ -z "$BROWSER" ]]; then
+  exit 3
+fi

@@ -30,7 +30,10 @@ Or from Terminal:
 ./yt2cd.sh "https://www.youtube.com/playlist?list=XXXXXXXX"
 ```
 
-Options: `-o <folder>` to choose another output folder, `-n 15` to take only the first 15 tracks.
+Options:
+- `-o <folder>`: save to another folder
+- `-n 15`: take only the first 15 tracks
+- `-c safari` (or `chrome`, `firefox`, `edge`, `brave`): use your browser's YouTube login (see below)
 
 ## Works on a fresh Mac
 
@@ -45,4 +48,16 @@ At the end the script prints the total length and warns if it is over 80 minutes
 
 Use CD-R discs, not CD-RW: some car and home stereos can't play CD-RW.
 
-Re-running on the same playlist only downloads new tracks. Private, deleted or region-blocked videos are skipped.
+## When some tracks fail
+
+At the end the script lists each track that could not be downloaded, with the reason. The list is also saved as `failed-tracks.txt` in the music folder. Re-running on the same playlist only retries the missing tracks.
+
+| Reason shown | What to do |
+|---|---|
+| private video / deleted or no longer available / blocked in your country / channel members only | Nothing can be done. Skip it or find another upload of the song. |
+| age-restricted, or YouTube asked to sign in | Retry with your browser's YouTube login (below). |
+| network/temporary error | Just run it again. |
+
+**Retry with your browser login.** The double-click launcher offers this automatically when it would help. Choose Safari or Chrome. From Terminal: `./yt2cd.sh -c safari "<link>"`. You need to be logged in to youtube.com in that browser. A free account is enough.
+- **Safari:** macOS only lets Terminal read Safari's login if Terminal has Full Disk Access: System Settings → Privacy & Security → Full Disk Access → turn on **Terminal**.
+- **Chrome:** macOS asks once for your Mac password to unlock Chrome's saved logins ("Chrome Safe Storage"). Click **Always Allow**.
