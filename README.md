@@ -42,7 +42,18 @@ Options:
 Nothing to install first. The first run downloads standalone copies of `yt-dlp`, `ffmpeg`/`ffprobe` and `deno` (≈250 MB) into `~/Library/Application Support/yt2cd/bin`; no Homebrew or admin password needed. If those tools are already installed (e.g. via Homebrew) they are used instead. Works on Apple Silicon and Intel, with macOS's built-in bash.
 ## Burning the CD
 
-At the end the script prints the total length and warns if it is over 80 minutes (the limit of one audio CD). To burn:
+At the end the script prints the total length and warns if it is over 80 minutes (the limit of one audio CD). Use either app below.
+
+### With Burn (free app by Kiwi Fruitware)
+
+1. Open **Burn** and choose the **Audio** tab. Don't use Data: Audio makes a normal music CD that plays in any CD player or car stereo, and Burn converts the MP3s by itself.
+2. Drag the MP3s from the download folder into the window. Check that the list is in name order (01, 02, 03…) so the CD follows the playlist.
+3. Check that the total time shown is under 80 minutes. If it's over, remove some tracks.
+4. Insert a blank CD-R, click **Burn**, and choose a slow speed if Burn asks.
+
+The **MP3** disc option fits many hours of music, but only plays in players that support MP3 CDs. If macOS blocks Burn the first time you open it, go to System Settings → Privacy & Security and click **Open Anyway**.
+
+### With the Music app
 
 1. Open the **Music** app → File → New → **Playlist**, and give it a name.
 2. Drag all the MP3s from the folder into the playlist. Sort it by name so the 01, 02… order is kept.
