@@ -6,19 +6,21 @@ Downloads every track of a YouTube playlist as MP3 into `~/Downloads/<playlist n
 
 ## Install (one time, on the Mac with the CD burner)
 
-1. AirDrop `YouTube-to-CD.zip` to the Mac. It lands in **Downloads**.
-2. Double-click the zip. A folder named **YouTube to CD** appears. Move it wherever you like (e.g. Documents).
-3. macOS blocks scripts received by AirDrop. To unblock them once, open **Terminal** (Spotlight: ⌘-Space, type "Terminal") and type the following, with a space at the end:
+Open **Terminal** (Spotlight: ⌘-Space, type "Terminal"), paste this line and press Return:
 
-   ```bash
-   xattr -dr com.apple.quarantine 
-   ```
+```bash
+cd ~/Documents && curl -fsSL https://github.com/svalver/cdmaker/archive/refs/heads/main.tar.gz | tar -xz && rm -rf "YouTube to CD" && mv cdmaker-main "YouTube to CD" && open "YouTube to CD"
+```
 
-   Then drag the **YouTube to CD** folder onto the Terminal window and press Return.
+A **YouTube to CD** folder opens in Documents, ready to use. Nothing needs unblocking. To update to the latest version later, run the same line again. Your downloaded music in Downloads is not touched.
 
-   *(Alternative without Terminal: double-click `YouTube to CD.command`, click **Done** on the warning, then open System Settings → Privacy & Security, scroll down and click **Open Anyway**. Do this for each script it complains about.)*
+The first run takes a few extra minutes while it downloads its tools (needs internet).
 
-That's it. The first run takes a few extra minutes while it downloads its tools (needs internet).
+<details>
+<summary>Other way: download the ZIP from GitHub</summary>
+
+On the GitHub page click **Code → Download ZIP** and double-click the zip in Downloads. macOS blocks scripts downloaded with a browser, so unblock them once. In Terminal, type `xattr -dr com.apple.quarantine ` (with a space at the end), drag the unzipped folder onto the window and press Return. Or double-click `YouTube to CD.command`, click **Done** on the warning, then open System Settings → Privacy & Security and click **Open Anyway**.
+</details>
 
 ## Use
 
