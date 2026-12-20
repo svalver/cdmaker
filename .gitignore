@@ -1,0 +1,32 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Icon?
+.Spotlight-V100
+.Trashes
+.fseventsd
+.TemporaryItems
+__MACOSX/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Build output: the zip is a distributable package, attach it to a GitHub Release instead
+*.zip
+
+# Downloaded media and logs
+*.mp3
+*.webm
+*.m4a
+*.jpg
+*.webp
+.downloaded.txt
+*.log
+
+# Claude Code local settings
+.claude/settings.local.json
